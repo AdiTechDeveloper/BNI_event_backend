@@ -24,9 +24,12 @@ return Application::configure(basePath: dirname(__DIR__))
             'role_or_permission' => RoleOrPermissionMiddleware::class,
             'event.access' => EnsureEventAccess::class,
         ]);
+
+        // API requests never redirect to a login page, they get a 401 JSON answer
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : '/');
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        // Always return JSON responses for API routes
+        // Every error from the API comes back as JSON (401, 403, 404, 422, 500)
         $exceptions->shouldRenderJsonWhen(function (Request $request, Throwable $e) {
             return $request->is('api/*') || $request->expectsJson();
         });
