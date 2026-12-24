@@ -29,6 +29,13 @@ class AuthController extends Controller
             ]);
         }
 
+        // Deactivated accounts cannot log in
+        if (! $user->is_active) {
+            throw ValidationException::withMessages([
+                'email' => ['This account has been deactivated. Please contact the administrator.'],
+            ]);
+        }
+
         $token = $user->createToken('auth-token')->plainTextToken;
 
         return response()->json([
@@ -59,6 +66,7 @@ class AuthController extends Controller
 
     /**
      * Shape of the user data sent to the frontend.
+     * getAllPermissions() includes permissions inherited from roles.
      */
     private function userPayload(User $user): array
     {
@@ -66,6 +74,8 @@ class AuthController extends Controller
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
+            'mobile' => $user->mobile,
+            'is_active' => $user->is_active,
             'roles' => $user->getRoleNames(),
             'permissions' => $user->getAllPermissions()->pluck('name'),
         ];
