@@ -8,8 +8,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Allows only admin, staff and super admin accounts (the users table).
- * Attendee tokens are also valid Sanctum tokens, so they must be blocked here.
+ * Only staff and admin accounts (App\Models\User) may use the admin and scanner API.
+ * Attendee tokens are also valid Sanctum tokens, so they are stopped here.
  */
 class EnsureStaffUser
 {
@@ -17,7 +17,7 @@ class EnsureStaffUser
     {
         if (! $request->user() instanceof User) {
             return response()->json([
-                'message' => 'This account cannot access this area.',
+                'message' => 'Please sign in with your staff account.',
             ], 403);
         }
 

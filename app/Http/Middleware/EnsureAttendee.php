@@ -8,7 +8,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Allows only attendee accounts that logged in with an email code.
+ * Only attendee accounts (App\Models\Attendee) may use the attendee portal API.
+ * Staff tokens are also valid Sanctum tokens, so they are stopped here.
  */
 class EnsureAttendee
 {
@@ -16,7 +17,7 @@ class EnsureAttendee
     {
         if (! $request->user() instanceof Attendee) {
             return response()->json([
-                'message' => 'Please log in with your registered email to continue.',
+                'message' => 'Please log in with your registered mobile number or email.',
             ], 403);
         }
 
