@@ -187,6 +187,8 @@ Route::middleware(['auth:sanctum', EnsureStaffUser::class])->group(function () {
                     Route::put('/checkpoints/{checkpoint}/staff', [CheckpointController::class, 'assignStaff']);
                 });
 
+                 
+
                 // Scan log. Staff with dashboard.view can read it,
                 // but only an admin or the super admin can remove a scan.
                 Route::get('/scans', [ScanAdminController::class, 'index'])
