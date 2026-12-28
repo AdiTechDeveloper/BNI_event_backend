@@ -27,6 +27,7 @@ class AdminUserController extends Controller
                 $term = '%' . $request->input('search') . '%';
                 $q->where(function ($q) use ($term) {
                     $q->where('name', 'like', $term)
+                        ->orWhere('username', 'like', $term)
                         ->orWhere('email', 'like', $term)
                         ->orWhere('mobile', 'like', $term);
                 });
@@ -43,9 +44,12 @@ class AdminUserController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
+        $this->normaliseUsername($request);
+
         $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:100'],
-            'email' => ['required', 'email:rfc', 'max:150', 'unique:users,email'],
+            'username' => $this->usernameRules(),
+            'email' => ['nullable', 'email:rfc', 'max:150', 'unique:users,email'],
             'mobile' => ['nullable', 'regex:/^[6-9]\d{9}$/'],
             'password' => ['required', Password::min(8)],
             'is_active' => ['nullable', 'boolean'],
@@ -55,7 +59,8 @@ class AdminUserController extends Controller
 
         $user = User::create([
             'name' => $data['name'],
-            'email' => strtolower($data['email']),
+            'username' => $data['username'],
+            'email' => empty($data['email']) ? null : strtolower($data['email']),
             'mobile' => $data['mobile'] ?? null,
             'password' => $data['password'],
             'is_active' => $data['is_active'] ?? true,
@@ -85,9 +90,12 @@ class AdminUserController extends Controller
     {
         $user = $this->findAdmin($id);
 
+        $this->normaliseUsername($request);
+
         $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:100'],
-            'email' => ['required', 'email:rfc', 'max:150', Rule::unique('users', 'email')->ignore($user->id)],
+            'username' => $this->usernameRules($user->id),
+            'email' => ['nullable', 'email:rfc', 'max:150', Rule::unique('users', 'email')->ignore($user->id)],
             'mobile' => ['nullable', 'regex:/^[6-9]\d{9}$/'],
             'password' => ['nullable', Password::min(8)],
             'is_active' => ['nullable', 'boolean'],
@@ -97,7 +105,8 @@ class AdminUserController extends Controller
 
         $user->fill([
             'name' => $data['name'],
-            'email' => strtolower($data['email']),
+            'username' => $data['username'],
+            'email' => empty($data['email']) ? null : strtolower($data['email']),
             'mobile' => $data['mobile'] ?? null,
             'is_active' => $data['is_active'] ?? $user->is_active,
         ]);
@@ -151,6 +160,7 @@ class AdminUserController extends Controller
         return [
             'id' => $user->id,
             'name' => $user->name,
+            'username' => $user->username,
             'email' => $user->email,
             'mobile' => $user->mobile,
             'is_active' => $user->is_active,
@@ -162,9 +172,37 @@ class AdminUserController extends Controller
         ];
     }
 
+    /**
+     * Usernames are saved in small letters without spaces, so "Ravi.Shah " and "ravi.shah" are the same.
+     */
+    private function normaliseUsername(Request $request): void
+    {
+        if ($request->has('username')) {
+            $request->merge(['username' => strtolower(trim((string) $request->input('username')))]);
+        }
+    }
+
+    private function usernameRules(?int $ignoreId = null): array
+    {
+        $unique = Rule::unique('users', 'username');
+
+        return [
+            'required',
+            'string',
+            'min:3',
+            'max:30',
+            'regex:/^[a-z0-9._-]+$/',
+            $ignoreId ? $unique->ignore($ignoreId) : $unique,
+        ];
+    }
+
     private function messages(): array
     {
         return [
+            'username.required' => 'Please enter a username.',
+            'username.unique' => 'This username is already taken. Please choose another one.',
+            'username.regex' => 'Use only small letters, numbers, dot, dash or underscore. No spaces.',
+            'username.min' => 'The username must be at least 3 characters.',
             'email.unique' => 'This email address is already used by another account.',
             'mobile.regex' => 'Enter a valid 10 digit Indian mobile number.',
             'event_ids.*.exists' => 'One or more selected events do not exist.',

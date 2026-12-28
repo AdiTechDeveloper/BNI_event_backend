@@ -12,27 +12,40 @@ use Illuminate\Validation\ValidationException;
 class AuthController extends Controller
 {
     /**
-     * Log in with email and password and return an API token.
+     * Log in with username and password and return an API token.
+     * An email address still works in the same box, so no account is locked out.
      */
     public function login(Request $request): JsonResponse
     {
-        $data = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string'],
+        // Older apps may still send "email", newer ones send "username"
+        $request->merge([
+            'username' => strtolower(trim((string) $request->input('username', $request->input('email', '')))),
         ]);
 
-        $user = User::where('email', $data['email'])->first();
+        $data = $request->validate([
+            'username' => ['required', 'string', 'max:150'],
+            'password' => ['required', 'string'],
+        ], [
+            'username.required' => 'Please enter your username.',
+            'password.required' => 'Please enter your password.',
+        ]);
+
+        $login = $data['username'];
+
+        $user = str_contains($login, '@')
+            ? User::where('email', $login)->first()
+            : User::where('username', $login)->first();
 
         if (! $user || ! Hash::check($data['password'], $user->password)) {
             throw ValidationException::withMessages([
-                'email' => ['The provided credentials are incorrect.'],
+                'username' => ['The username or password is incorrect.'],
             ]);
         }
 
         // Deactivated accounts cannot log in
         if (! $user->is_active) {
             throw ValidationException::withMessages([
-                'email' => ['This account has been deactivated. Please contact the administrator.'],
+                'username' => ['This account has been deactivated. Please contact the administrator.'],
             ]);
         }
 
@@ -73,6 +86,7 @@ class AuthController extends Controller
         return [
             'id' => $user->id,
             'name' => $user->name,
+            'username' => $user->username,
             'email' => $user->email,
             'mobile' => $user->mobile,
             'is_active' => $user->is_active,

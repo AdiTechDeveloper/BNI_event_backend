@@ -26,33 +26,33 @@ use App\Http\Middleware\EnsureStaffUser;
 use Illuminate\Support\Facades\Route;
 
 // Public routes
-Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:staff-login');
 
 // Public event pages (the event is found by its slug)
-Route::get('/events', [PublicEventController::class, 'index'])->middleware('throttle:60,1');
-Route::get('/events/{event:slug}', [PublicEventController::class, 'show'])->middleware('throttle:60,1');
+Route::get('/events', [PublicEventController::class, 'index'])->middleware('throttle:public-read');
+Route::get('/events/{event:slug}', [PublicEventController::class, 'show'])->middleware('throttle:public-read');
 
-// Public registration form and submit (limited to 10 submits per minute per IP)
-Route::get('/events/{event:slug}/form', [EventRegistrationController::class, 'form'])->middleware('throttle:60,1');
-Route::post('/events/{event:slug}/register', [EventRegistrationController::class, 'store'])->middleware('throttle:10,1');
+// Public registration form and submit (limits are in RateLimitServiceProvider)
+Route::get('/events/{event:slug}/form', [EventRegistrationController::class, 'form'])->middleware('throttle:public-read');
+Route::post('/events/{event:slug}/register', [EventRegistrationController::class, 'store'])->middleware('throttle:register');
 
 // Public registration lookup by QR token
-Route::get('/registration/{token}', [RegistrationController::class, 'show'])->middleware('throttle:30,1');
-Route::get('/registration/{token}/qr', [RegistrationController::class, 'qrImage'])->middleware('throttle:60,1');
+Route::get('/registration/{token}', [RegistrationController::class, 'show'])->middleware('throttle:public-read');
+Route::get('/registration/{token}/qr', [RegistrationController::class, 'qrImage'])->middleware('throttle:public-read');
 Route::post('/registration/{token}/payment-screenshot', [RegistrationController::class, 'uploadPaymentScreenshot'])
-    ->middleware('throttle:10,1');
+    ->middleware('throttle:payment');
 
 // Online payment with a Razorpay QR code (the attendee is found by the pass token)
-Route::post('/registration/{token}/razorpay-qr', [RazorpayPaymentController::class, 'qr'])->middleware('throttle:20,1');
-Route::post('/registration/{token}/razorpay-status', [RazorpayPaymentController::class, 'status'])->middleware('throttle:40,1');
+Route::post('/registration/{token}/razorpay-qr', [RazorpayPaymentController::class, 'qr'])->middleware('throttle:payment');
+Route::post('/registration/{token}/razorpay-status', [RazorpayPaymentController::class, 'status'])->middleware('throttle:payment');
 
 // Razorpay calls this after a payment. Each event has its own webhook secret.
-Route::post('/razorpay/webhook/{event}', [RazorpayPaymentController::class, 'webhook'])->middleware('throttle:120,1');
+Route::post('/razorpay/webhook/{event}', [RazorpayPaymentController::class, 'webhook'])->middleware('throttle:webhook');
 
 // Attendee portal (login with a WhatsApp code to the mobile number, or an email code)
 Route::prefix('attendee')->group(function () {
-    Route::post('/login-code', [AttendeeAuthController::class, 'requestCode'])->middleware('throttle:5,1');
-    Route::post('/verify-code', [AttendeeAuthController::class, 'verifyCode'])->middleware('throttle:10,1');
+    Route::post('/login-code', [AttendeeAuthController::class, 'requestCode'])->middleware('throttle:otp-send');
+    Route::post('/verify-code', [AttendeeAuthController::class, 'verifyCode'])->middleware('throttle:otp-verify');
 
     Route::middleware(['auth:sanctum', EnsureAttendee::class])->group(function () {
         Route::get('/me', [AttendeeAuthController::class, 'me']);
@@ -64,7 +64,7 @@ Route::prefix('attendee')->group(function () {
 
         // Certificate images are built on the fly, so downloads are limited
         Route::get('/registrations/{registration}/certificate', [AttendeePortalController::class, 'certificate'])
-            ->middleware('throttle:20,1');
+            ->middleware('throttle:certificate');
     });
 });
 
@@ -78,7 +78,7 @@ Route::middleware(['auth:sanctum', EnsureStaffUser::class])->group(function () {
     Route::get('/my-checkpoints', [MyCheckpointController::class, 'index']);
     Route::get('/my-scans', [ScanController::class, 'mine']);
     // Limit is per logged in user, so many staff can share the same Wi-Fi
-    Route::post('/scan', [ScanController::class, 'scan'])->middleware('throttle:120,1');
+    Route::post('/scan', [ScanController::class, 'scan'])->middleware('throttle:scan');
 
     // Admin area, every route is protected by a module permission
     Route::prefix('admin')->group(function () {
@@ -187,8 +187,6 @@ Route::middleware(['auth:sanctum', EnsureStaffUser::class])->group(function () {
                     Route::put('/checkpoints/{checkpoint}/staff', [CheckpointController::class, 'assignStaff']);
                 });
 
-                 
-
                 // Scan log. Staff with dashboard.view can read it,
                 // but only an admin or the super admin can remove a scan.
                 Route::get('/scans', [ScanAdminController::class, 'index'])
@@ -203,7 +201,7 @@ Route::middleware(['auth:sanctum', EnsureStaffUser::class])->group(function () {
                     // POST, not PUT, because the template image is a file
                     Route::post('/certificate', [CertificateController::class, 'update']);
                     Route::get('/certificate/preview', [CertificateController::class, 'preview'])
-                        ->middleware('throttle:30,1');
+                        ->middleware('throttle:certificate');
                     Route::put('/certificate/release', [CertificateController::class, 'release']);
                 });
             });
