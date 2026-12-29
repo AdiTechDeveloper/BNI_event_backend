@@ -11,6 +11,7 @@ use App\Services\WelcomeMessageSender;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -65,7 +66,9 @@ class EventRegistrationController extends Controller
 
         // Email can be made optional in the form builder
         $rules = $this->emailRules($rules, $fields);
-         [$rules, $strictMessages] = $this->strictRules($rules, $fields);
+
+        // Letters only for name, city and designation, a real company name, a proper email
+        [$rules, $strictMessages] = $this->strictRules($rules, $fields);
 
         // Paid events with manual payment need a screenshot.
         // With Razorpay the attendee pays on the ticket page and the payment is confirmed automatically.
@@ -76,7 +79,7 @@ class EventRegistrationController extends Controller
             $attributes['payment_screenshot'] = 'payment screenshot';
         }
 
-               $validated = $request->validate($rules, array_merge($this->messages(), $strictMessages), $attributes);
+        $validated = $request->validate($rules, array_merge($this->messages(), $strictMessages), $attributes);
 
         // Paths of files saved during this request, removed again if something fails
         $storedFiles = [];
@@ -190,7 +193,7 @@ class EventRegistrationController extends Controller
         ];
     }
 
-        /**
+    /**
      * Extra checks for the common fields. The field is recognised from its key and label,
      * so custom fields from the form builder ("Company name", "Reference by") are covered too.
      * The same checks run in the React form (src/lib/fieldRules.js).
@@ -228,6 +231,22 @@ class EventRegistrationController extends Controller
 
         foreach ($fields as $field) {
             $key = $field->field_key;
+
+            // A dropdown answer must be one of the admin's options. It is not checked like typed text.
+            if (in_array($field->type, ['select', 'radio'], true)) {
+                if (isset($rules[$key]) && ! empty($field->options)) {
+                    $current = is_string($rules[$key]) ? explode('|', $rules[$key]) : (array) $rules[$key];
+                    $rules[$key] = array_merge($current, [Rule::in($this->optionValues($field->options))]);
+                    $messages["{$key}.in"] = 'Please choose an option from the list.';
+                }
+
+                continue;
+            }
+
+            if ($field->type === 'checkbox') {
+                continue;
+            }
+
             $kind = $field->type === 'email' ? 'email' : $this->fieldKind($field);
 
             if (! $kind || ! isset($rules[$key])) {
@@ -242,6 +261,17 @@ class EventRegistrationController extends Controller
         }
 
         return [$rules, $messages];
+    }
+
+    /**
+     * Option values as saved by the form builder: plain strings, or { value, label } pairs.
+     */
+    private function optionValues(array $options): array
+    {
+        return array_values(array_map(
+            fn ($option) => is_array($option) ? (string) ($option['value'] ?? $option['label'] ?? '') : (string) $option,
+            $options
+        ));
     }
 
     private function fieldKind($field): ?string

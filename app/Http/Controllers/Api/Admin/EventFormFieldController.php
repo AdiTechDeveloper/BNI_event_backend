@@ -68,7 +68,7 @@ class EventFormFieldController extends Controller
                 'nullable',
                 'array',
                 'min:2',
-                'max:50',
+                'max:500',
             ],
             'options.*' => ['string', 'max:100', 'distinct'],
             'settings' => ['nullable', 'array'],
@@ -84,6 +84,7 @@ class EventFormFieldController extends Controller
             'options.required' => 'Please add at least two options.',
             'options.min' => 'Please add at least two options.',
             'options.*.distinct' => 'Each option must be different.',
+            'options.max' => 'A list can have up to 500 options.',
         ]);
 
         $isChoice = in_array($data['type'], EventFormField::CHOICE_TYPES, true);
@@ -121,7 +122,7 @@ class EventFormFieldController extends Controller
             'type' => ['sometimes', Rule::in(EventFormField::CUSTOM_TYPES)],
             'placeholder' => ['sometimes', 'nullable', 'string', 'max:255'],
             'help_text' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'options' => ['sometimes', 'nullable', 'array', 'max:50'],
+            'options' => ['sometimes', 'nullable', 'array', 'max:500'],
             'options.*' => ['string', 'max:100', 'distinct'],
             'settings' => ['sometimes', 'nullable', 'array'],
             'settings.accept' => ['nullable', Rule::in(['image', 'document'])],
@@ -131,11 +132,16 @@ class EventFormFieldController extends Controller
             'sort_order' => ['sometimes', 'integer', 'between:0,65000'],
         ], [
             'options.*.distinct' => 'Each option must be different.',
+            'options.max' => 'A list can have up to 500 options.',
         ]);
 
-        // Built-in fields keep their own type
+        // Built-in fields keep their own type. Only City may switch between typing and a dropdown.
         if ($field->is_system) {
-            unset($data['type']);
+            $cityType = $field->field_key === 'city' && in_array($data['type'] ?? null, ['text', 'select'], true);
+
+            if (! $cityType) {
+                unset($data['type']);
+            }
         }
 
         $type = $data['type'] ?? $field->type;
