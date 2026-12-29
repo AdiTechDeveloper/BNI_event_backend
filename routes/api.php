@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\Admin\EventMediaController;
 use App\Http\Controllers\Api\Admin\PaymentSettingsController;
 use App\Http\Controllers\Api\Admin\PaymentAdminController;
 use App\Http\Controllers\Api\Admin\RegistrationAdminController;
+use App\Http\Controllers\Api\Admin\RegistrationCategoryController;
 use App\Http\Controllers\Api\Admin\ScanAdminController;
 use App\Http\Controllers\Api\Admin\StaffController;
 use App\Http\Controllers\Api\Attendee\AttendeeAuthController;
@@ -165,6 +166,12 @@ Route::middleware(['auth:sanctum', EnsureStaffUser::class])->group(function () {
                     ->middleware('permission:registrations.view');
 
                 Route::delete('/registrations/{registration}', [RegistrationAdminController::class, 'destroy'])
+                    ->middleware('permission:registrations.delete');
+
+                // Kind of registration: delegate, visitor, exhibitor...
+                Route::get('/registration-categories', [RegistrationCategoryController::class, 'options'])
+                    ->middleware('permission:registrations.view');
+                Route::put('/registrations/{registration}/category', [RegistrationCategoryController::class, 'update'])
                     ->middleware('permission:registrations.delete');
 
                 // Payment verification

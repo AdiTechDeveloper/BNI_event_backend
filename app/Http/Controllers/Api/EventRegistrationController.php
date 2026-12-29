@@ -232,6 +232,25 @@ class EventRegistrationController extends Controller
         foreach ($fields as $field) {
             $key = $field->field_key;
 
+            // A dropdown with "Other": the person types their own answer, for example a city
+            // that is not in the list. Every answer is then checked like typed text.
+            if ($field->type === 'select' && $this->hasOtherOption($field->options ?? [])) {
+                if (! isset($rules[$key])) {
+                    continue;
+                }
+
+                $current = $this->withoutInRule(is_string($rules[$key]) ? explode('|', $rules[$key]) : (array) $rules[$key]);
+                $kind = $this->fieldKind($field);
+                $extra = $kind ? $kinds[$kind]['rules'] : ['min:2', 'max:100', $noRepeats];
+
+                $rules[$key] = array_merge($current, $extra, ['not_in:Other,other,OTHER']);
+                $messages["{$key}.not_in"] = 'Please type your ' . strtolower($field->label) . '.';
+                $messages["{$key}.regex"] = $kind ? $kinds[$kind]['message'] : 'Please check what you typed.';
+                $messages["{$key}.not_regex"] = 'This does not look right. Please check what you typed.';
+
+                continue;
+            }
+
             // A dropdown answer must be one of the admin's options. It is not checked like typed text.
             if (in_array($field->type, ['select', 'radio'], true)) {
                 if (isset($rules[$key]) && ! empty($field->options)) {
@@ -261,6 +280,25 @@ class EventRegistrationController extends Controller
         }
 
         return [$rules, $messages];
+    }
+
+    private function hasOtherOption(array $options): bool
+    {
+        return in_array('other', array_map(fn ($value) => strtolower(trim($value)), $this->optionValues($options)), true);
+    }
+
+    /**
+     * Removes the "must be one of the options" rule, which the form service may have added.
+     */
+    private function withoutInRule(array $rules): array
+    {
+        return array_values(array_filter($rules, function ($rule) {
+            if ($rule instanceof \Illuminate\Validation\Rules\In) {
+                return false;
+            }
+
+            return ! (is_string($rule) && str_starts_with($rule, 'in:'));
+        }));
     }
 
     /**
