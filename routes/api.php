@@ -11,6 +11,8 @@ use App\Http\Controllers\Api\Admin\PaymentSettingsController;
 use App\Http\Controllers\Api\Admin\PaymentAdminController;
 use App\Http\Controllers\Api\Admin\RegistrationAdminController;
 use App\Http\Controllers\Api\Admin\RegistrationCategoryController;
+use App\Http\Controllers\Api\Admin\EventMemberController;
+use App\Http\Controllers\Api\MemberLookupController;
 use App\Http\Controllers\Api\Admin\ScanAdminController;
 use App\Http\Controllers\Api\Admin\StaffController;
 use App\Http\Controllers\Api\Attendee\AttendeeAuthController;
@@ -36,6 +38,9 @@ Route::get('/events/{event:slug}', [PublicEventController::class, 'show'])->midd
 // Public registration form and submit (limits are in RateLimitServiceProvider)
 Route::get('/events/{event:slug}/form', [EventRegistrationController::class, 'form'])->middleware('throttle:public-read');
 Route::post('/events/{event:slug}/register', [EventRegistrationController::class, 'store'])->middleware('throttle:register');
+
+// "Are you a member?" step: a member's mobile number fills in their details
+Route::post('/events/{event:slug}/member-lookup', MemberLookupController::class)->middleware('throttle:member-lookup');
 
 // Public registration lookup by QR token
 Route::get('/registration/{token}', [RegistrationController::class, 'show'])->middleware('throttle:public-read');
@@ -142,6 +147,16 @@ Route::middleware(['auth:sanctum', EnsureStaffUser::class])->group(function () {
                 Route::put('/branding', [EventBrandingController::class, 'update']);
                 Route::post('/partner-logo', [EventBrandingController::class, 'updatePartnerLogo']);
                 Route::delete('/partner-logo', [EventBrandingController::class, 'removePartnerLogo']);
+
+                // Member list and the "Are you a member?" step of the registration form
+                Route::get('/member-check', [EventMemberController::class, 'settings']);
+                Route::put('/member-check', [EventMemberController::class, 'updateSettings']);
+                Route::get('/members', [EventMemberController::class, 'index']);
+                Route::post('/members', [EventMemberController::class, 'store']);
+                Route::post('/members/import', [EventMemberController::class, 'import']);
+                Route::delete('/members', [EventMemberController::class, 'destroyAll']);
+                Route::put('/members/{member}', [EventMemberController::class, 'update']);
+                Route::delete('/members/{member}', [EventMemberController::class, 'destroy']);
             });
 
         // Dashboard, registrations, payments, checkpoints, scans and certificates of one event.

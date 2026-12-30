@@ -8,6 +8,7 @@ use App\Models\EventFormField;
 use App\Models\Registration;
 use App\Services\RegistrationFormService;
 use App\Services\WelcomeMessageSender;
+use App\Support\MemberCheck;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,6 +39,8 @@ class EventRegistrationController extends Controller
         return response()->json([
             'event' => $event->toPublicArray(),
             'fields' => $fields,
+            // "Are you a member?" step, or null when the event has none
+            'member_check' => MemberCheck::publicSettings($event),
         ]);
     }
 
@@ -73,6 +76,13 @@ class EventRegistrationController extends Controller
         // Paid events with manual payment need a screenshot.
         // With Razorpay the attendee pays on the ticket page and the payment is confirmed automatically.
         $needsScreenshot = $event->is_paid && ! $event->usesRazorpay();
+
+        // A known member (mobile number in the event's member list) skips the hidden questions,
+        // which then get their fixed answer, for example "BNI member"
+        if (MemberCheck::publicSettings($event) && MemberCheck::findMember($event, $request->input('mobile'))) {
+            [$rules, $memberAnswers] = MemberCheck::applyToRules($event, $rules);
+            $request->merge($memberAnswers);
+        }
 
         if ($needsScreenshot) {
             $rules['payment_screenshot'] = ['required', 'image', 'mimes:jpg,jpeg,png', 'max:4096'];

@@ -31,6 +31,12 @@ class RateLimitServiceProvider extends ServiceProvider
             Limit::perMinute(5)->by('register-mobile|' . self::digits($request->input('mobile'))),
         ]);
 
+        // "Are you a member?" mobile number check
+        RateLimiter::for('member-lookup', fn (Request $request) => [
+            Limit::perMinute(60)->by('member-ip|' . $request->ip()),
+            Limit::perMinute(5)->by('member-mobile|' . self::digits($request->input('mobile'))),
+        ]);
+
         // Sending a login code. The controller also waits 60 seconds between two codes.
         RateLimiter::for('otp-send', fn (Request $request) => [
             Limit::perMinute(60)->by('otp-ip|' . $request->ip()),
