@@ -292,6 +292,19 @@ class WhatsAppService
             || (array_key_exists('success', $json) && $json['success'] === false)
             || ! empty($json['error']);
 
+        // A message that really went out comes back with a WhatsApp message id ("wamid...").
+        // Anything else, for example "Invalid Template Id please sync Template", is a failure.
+        $hasMessageId = ! empty(data_get($json, 'messages.0.id')) || str_contains(json_encode($json) ?: '', 'wamid.');
+
+        if (! $hasMessageId) {
+            $saysFailed = true;
+
+            // Some errors arrive as printed PHP text: "[message] => Invalid Template Id ..."
+            if (empty($json['message']) && preg_match('/\[message\]\s*=>\s*([^\n]+)/', (string) ($json['body'] ?? $response->body()), $found)) {
+                $json['message'] = trim($found[1]);
+            }
+        }
+
         if ($response->failed() || $saysFailed) {
             $this->logFailure($body['phone_number'] ?? '', $response);
 

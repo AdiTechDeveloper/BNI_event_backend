@@ -8,7 +8,7 @@
 |
 |   WHATSAPP_DRIVER=http
 |   WHATSAPP_API_URL=https://your-panel.com/api/send
-|   WHATSAPP_METHOD=POST
+|   WHATSAPP_METHOD=POST    
 |   WHATSAPP_BODY=json
 |   WHATSAPP_PARAMS='{"number":"{phone}","type":"text","message":"{message}","instance_id":"ABC123","access_token":"XYZ789"}'
 |
