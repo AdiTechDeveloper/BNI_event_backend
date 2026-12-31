@@ -5,6 +5,7 @@ namespace App\Services;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use Throwable;
 
 /**
@@ -14,6 +15,10 @@ use Throwable;
  */
 class WhatsAppService
 {
+    /** Tries for one message while the panel wrongly answers "IP address is not allowed" */
+    private const IP_BLOCK_TRIES = 8;
+    private const IP_BLOCK_WAIT_MS = 300;
+
     /**
      * The panel used for one kind of message: "otp" or "welcome".
      * WHATSAPP_OTP_DRIVER / WHATSAPP_WELCOME_DRIVER, or WHATSAPP_DRIVER when those are empty.
@@ -370,10 +375,20 @@ class WhatsAppService
             $request = Http::timeout(config('whatsapp.timeout', 15));
             $request = $authHeader ? $request->withHeaders([$authHeader => $token]) : $request->withToken($token);
 
-            $response = $request
-                ->acceptJson()
-                ->asJson()
-                ->post($url, $payload);
+            $request = $request->acceptJson()->asJson();
+
+            // Pinbot answers "IP address is not allowed" now and then, even for an allowed IP.
+            // Such a request is refused before anything is sent, so trying again cannot send it twice.
+            // No other error is tried again.
+            for ($try = 1; ; $try++) {
+                $response = $request->post($url, $payload);
+
+                if ($try >= self::IP_BLOCK_TRIES || ! $this->isIpBlock($response)) {
+                    break;
+                }
+
+                Sleep::for(self::IP_BLOCK_WAIT_MS)->milliseconds();
+            }
         } catch (Throwable $e) {
             throw new WhatsAppException('Could not reach WhatsApp: ' . $e->getMessage(), 0, $e);
         }
@@ -412,6 +427,11 @@ class WhatsAppService
                 'body' => mb_substr($response->body(), 0, 800),
             ]);
         }
+    }
+
+    private function isIpBlock(Response $response): bool
+    {
+        return $response->status() === 403 && stripos($response->body(), 'IP address is not allowed') !== false;
     }
 
     private function sendThroughPanel(string $phone, string $message): void

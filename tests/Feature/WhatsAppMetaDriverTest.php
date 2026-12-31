@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Services\WhatsAppException;
 use App\Services\WhatsAppService;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Tests\TestCase;
 
 class WhatsAppMetaDriverTest extends TestCase
@@ -14,6 +15,7 @@ class WhatsAppMetaDriverTest extends TestCase
         parent::setUp();
 
         Http::preventStrayRequests();
+        Sleep::fake();
         config([
             'whatsapp.driver' => 'meta',
             'whatsapp.otp_driver' => null,
@@ -60,7 +62,33 @@ class WhatsAppMetaDriverTest extends TestCase
         $this->expectException(WhatsAppException::class);
         $this->expectExceptionMessage('Add the public IP of this server');
 
+        try {
+            app(WhatsAppService::class)->sendWelcome('9876543210', ['Rahul'], 'text');
+        } finally {
+            Http::assertSentCount(8);
+        }
+    }
+
+    public function test_a_passing_ip_block_is_tried_again(): void
+    {
+        $blocked = Http::response(['code' => 403, 'status' => 'failed', 'message' => 'Request IP address is not allowed for this user'], 403);
+        Http::fake(['*' => Http::sequence([$blocked, $blocked, Http::response(['messages' => [['id' => 'wamid.1']]])])]);
+
         app(WhatsAppService::class)->sendWelcome('9876543210', ['Rahul'], 'text');
+
+        Http::assertSentCount(3);
+    }
+
+    public function test_other_errors_are_not_tried_again(): void
+    {
+        Http::fake(['*' => Http::response(['status' => 'failed', 'message' => 'Server error'], 500)]);
+
+        try {
+            app(WhatsAppService::class)->sendWelcome('9876543210', ['Rahul'], 'text');
+            $this->fail('An exception was expected.');
+        } catch (WhatsAppException) {
+            Http::assertSentCount(1);
+        }
     }
 
     public function test_failure_inside_a_200_answer_is_not_counted_as_sent(): void
