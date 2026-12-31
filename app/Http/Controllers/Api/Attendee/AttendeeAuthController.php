@@ -45,7 +45,7 @@ class AttendeeAuthController extends Controller
             ], 404);
         }
 
-        if ($channel === AttendeeOtp::CHANNEL_WHATSAPP && ! $this->whatsapp->isEnabled()) {
+        if ($channel === AttendeeOtp::CHANNEL_WHATSAPP && ! $this->whatsapp->isEnabled('otp')) {
             return response()->json([
                 'message' => 'Login with mobile number is not available right now. Please use your email.',
             ], 503);
@@ -231,7 +231,7 @@ class AttendeeAuthController extends Controller
     private function isTestDelivery(string $channel): bool
     {
         return $channel === AttendeeOtp::CHANNEL_WHATSAPP
-            ? $this->whatsapp->isLogOnly()
+            ? $this->whatsapp->isLogOnly('otp')
             : in_array(config('mail.default'), ['log', 'array'], true);
     }
 

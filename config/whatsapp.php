@@ -25,6 +25,12 @@
 return [
     'driver' => env('WHATSAPP_DRIVER', 'log'),
 
+    // Optional: a different panel for one kind of message.
+    // Example: login codes through Mart2Meta, thank-you messages through Pinbot (meta format).
+    // Empty means WHATSAPP_DRIVER is used.
+    'otp_driver' => env('WHATSAPP_OTP_DRIVER'),
+    'welcome_driver' => env('WHATSAPP_WELCOME_DRIVER'),
+
     'api_url' => env('WHATSAPP_API_URL'),
 
     // GET or POST
@@ -58,6 +64,8 @@ return [
         'auth_header' => env('WHATSAPP_META_AUTH_HEADER'),
         // Authentication template with one {{1}} for the code and a "Copy code" button
         'otp_template' => env('WHATSAPP_META_OTP_TEMPLATE', 'login_code'),
+        // true when the login code template has a "Copy code" button (Meta authentication templates)
+        'otp_button' => filter_var(env('WHATSAPP_META_OTP_BUTTON', true), FILTER_VALIDATE_BOOL),
         // Utility template, its values are set by WHATSAPP_WELCOME_FIELDS below
         'welcome_template' => env('WHATSAPP_META_WELCOME_TEMPLATE', 'registration_thank_you'),
         'language' => env('WHATSAPP_META_LANGUAGE', 'en'),
@@ -77,7 +85,8 @@ return [
     ],
 
     // Which values fill the thank-you template, in order ({{1}}, {{2}}, ...).
-    // Choose from: name, event, registration_no, date, venue, pass_link
+    // Choose from: name, event, registration_no, registered_on, event_date, date, venue, map_link, pass_link
+    // or a fixed text like text:To be announced
     'welcome_fields' => array_values(array_filter(array_map('trim', explode(',', (string) env('WHATSAPP_WELCOME_FIELDS', 'name,event,registration_no,date,venue,pass_link'))))),
 
     // Dates in messages are shown in this time zone (the database keeps UTC)

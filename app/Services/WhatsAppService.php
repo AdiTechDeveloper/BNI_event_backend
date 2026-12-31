@@ -14,17 +14,28 @@ use Throwable;
  */
 class WhatsAppService
 {
-    public function isEnabled(): bool
+    /**
+     * The panel used for one kind of message: "otp" or "welcome".
+     * WHATSAPP_OTP_DRIVER / WHATSAPP_WELCOME_DRIVER, or WHATSAPP_DRIVER when those are empty.
+     */
+    public function driverFor(?string $message = null): string
     {
-        return in_array(config('whatsapp.driver'), ['log', 'http', 'meta', 'mart2meta'], true);
+        $own = $message ? config("whatsapp.{$message}_driver") : null;
+
+        return (string) ($own ?: config('whatsapp.driver'));
+    }
+
+    public function isEnabled(?string $message = null): bool
+    {
+        return in_array($this->driverFor($message), ['log', 'http', 'meta', 'mart2meta'], true);
     }
 
     /**
      * True when messages only go to the log file (local testing).
      */
-    public function isLogOnly(): bool
+    public function isLogOnly(?string $message = null): bool
     {
-        return config('whatsapp.driver') === 'log';
+        return $this->driverFor($message) === 'log';
     }
 
     /**
@@ -48,7 +59,9 @@ class WhatsAppService
      */
     public function sendLoginCode(string $mobile, string $code, string $text): void
     {
-        if (config('whatsapp.driver') === 'mart2meta') {
+        $driver = $this->driverFor('otp');
+
+        if ($driver === 'mart2meta') {
             [$template, $language] = $this->mart2metaTemplate('otp_template', 'WHATSAPP_M2M_OTP_TEMPLATE');
 
             $this->mart2metaRequest('send-template-message', [
@@ -61,28 +74,35 @@ class WhatsAppService
             return;
         }
 
-        if (config('whatsapp.driver') === 'meta') {
-            $this->sendMetaTemplate($mobile, config('whatsapp.meta.otp_template'), [
-                ['type' => 'body', 'parameters' => [['type' => 'text', 'text' => $code]]],
-                // The "Copy code" button of an authentication template also needs the code
-                ['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [['type' => 'text', 'text' => $code]]],
-            ]);
+        if ($driver === 'meta') {
+            [$template, $language] = $this->metaTemplate('otp_template', 'WHATSAPP_META_OTP_TEMPLATE');
+
+            $components = [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => $code]]]];
+
+            // The "Copy code" button of an authentication template also needs the code
+            if (config('whatsapp.meta.otp_button', true)) {
+                $components[] = ['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [['type' => 'text', 'text' => $code]]];
+            }
+
+            $this->sendMetaTemplate($mobile, $template, $components, $language);
 
             return;
         }
 
-        $this->send($mobile, $text);
+        $this->send($mobile, $text, $driver);
     }
 
     /**
      * The thank-you message after registration.
-     * $values: the template values in the order set by WHATSAPP_WELCOME_FIELDS.
+     * $values: name, event, registration ID, date, venue, pass link (in this order).
      *
      * @throws WhatsAppException
      */
     public function sendWelcome(string $mobile, array $values, string $text): void
     {
-        if (config('whatsapp.driver') === 'mart2meta') {
+        $driver = $this->driverFor('welcome');
+
+        if ($driver === 'mart2meta') {
             [$template, $language] = $this->mart2metaTemplate('welcome_template', 'WHATSAPP_M2M_WELCOME_TEMPLATE');
 
             $this->mart2metaRequest('send-template', [
@@ -99,21 +119,23 @@ class WhatsAppService
             return;
         }
 
-        if (config('whatsapp.driver') === 'meta') {
+        if ($driver === 'meta') {
             $parameters = array_map(fn ($value) => [
                 'type' => 'text',
                 // Meta does not allow new lines or tabs inside a template value
                 'text' => trim(preg_replace('/\s+/', ' ', (string) $value)) ?: '-',
             ], array_values($values));
 
-            $this->sendMetaTemplate($mobile, config('whatsapp.meta.welcome_template'), [
+            [$template, $language] = $this->metaTemplate('welcome_template', 'WHATSAPP_META_WELCOME_TEMPLATE');
+
+            $this->sendMetaTemplate($mobile, $template, [
                 ['type' => 'body', 'parameters' => $parameters],
-            ]);
+            ], $language);
 
             return;
         }
 
-        $this->send($mobile, $text);
+        $this->send($mobile, $text, $driver);
     }
 
     /**
@@ -122,9 +144,9 @@ class WhatsAppService
      *
      * @throws WhatsAppException
      */
-    public function send(string $mobile, string $message): void
+    public function send(string $mobile, string $message, ?string $driver = null): void
     {
-        $driver = config('whatsapp.driver');
+        $driver = $driver ?: config('whatsapp.driver');
         $phone = $this->formatPhone($mobile);
 
         if ($driver === 'log') {
@@ -194,6 +216,27 @@ class WhatsAppService
      *
      * @return array{0: string, 1: string}
      */
+    /**
+     * Template name and language for the Meta format (Meta, Pinbot and similar panels).
+     * "trident_registration_confirmed:en_US" -> ["trident_registration_confirmed", "en_US"]
+     * "trident_login_code"                   -> ["trident_login_code", WHATSAPP_META_LANGUAGE]
+     *
+     * @return array{0: string, 1: string}
+     */
+    public function metaTemplate(string $key, string $envName): array
+    {
+        $value = trim((string) config("whatsapp.meta.{$key}"));
+
+        if ($value === '') {
+            throw new WhatsAppException("{$envName} is missing in .env.");
+        }
+
+        [$name, $language] = array_pad(explode(':', $value, 2), 2, null);
+        $language = trim((string) $language) ?: (config('whatsapp.meta.language') ?: 'en');
+
+        return [trim($name), $language];
+    }
+
     public function mart2metaTemplate(string $key, string $envName): array
     {
         $value = trim((string) config("whatsapp.mart2meta.{$key}"));

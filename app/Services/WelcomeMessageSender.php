@@ -12,13 +12,13 @@ use Throwable;
 class WelcomeMessageSender
 {
     public const DEFAULT_TEMPLATE = "Hello {name},\n\n"
-        ."Thank you for registering for {event}.\n\n"
-        ."Registration ID: {registration_no}\n"
-        ."Date: {date}\n"
-        ."Venue: {venue}\n\n"
-        ."Your entry pass (QR code): {pass_link}\n"
-        ."{payment_note}\n"
-        .'Please show this QR code at the entry.';
+        . "Thank you for registering for {event}.\n\n"
+        . "Registration ID: {registration_no}\n"
+        . "Date: {date}\n"
+        . "Venue: {venue}\n\n"
+        . "Your entry pass (QR code): {pass_link}\n"
+        . "{payment_note}\n"
+        . "Please show this QR code at the entry.";
 
     /** Words the admin can use in the message */
     public const PLACEHOLDERS = ['{name}', '{event}', '{registration_no}', '{date}', '{venue}', '{pass_link}', '{payment_note}'];
@@ -29,7 +29,9 @@ class WelcomeMessageSender
      */
     public const TEMPLATE_FIELDS = ['name', 'event', 'registration_no', 'registered_on', 'event_date', 'date', 'venue', 'map_link', 'pass_link'];
 
-    public function __construct(private WhatsAppService $whatsapp) {}
+    public function __construct(private WhatsAppService $whatsapp)
+    {
+    }
 
     /**
      * Never throws: a failed message must not undo the registration.
@@ -40,7 +42,7 @@ class WelcomeMessageSender
         $registration->loadMissing('event');
         $event = $registration->event;
 
-        if (! $event || ! $event->whatsapp_welcome_enabled || ! $this->whatsapp->isEnabled() || ! $registration->mobile) {
+        if (! $event || ! $event->whatsapp_welcome_enabled || ! $this->whatsapp->isEnabled('welcome') || ! $registration->mobile) {
             return;
         }
 
@@ -140,21 +142,13 @@ class WelcomeMessageSender
     private function venueText(Registration $registration): string
     {
         $event = $registration->event;
-        $name = trim((string) $event->venue_name);
-        $address = trim((string) $event->venue_address);
 
-        // Skip the address when the venue name already contains it,
-        // so "..., Ahmedabad" does not become "..., Ahmedabad, Ahmedabad"
-        if ($address !== '' && $name !== '' && str_contains(mb_strtolower($name), mb_strtolower($address))) {
-            $address = '';
-        }
-
-        return trim(implode(', ', array_filter([$name, $address]))) ?: 'To be announced';
+        return trim(implode(', ', array_filter([$event->venue_name, $event->venue_address]))) ?: 'To be announced';
     }
 
     private function passLink(Registration $registration): string
     {
-        return config('whatsapp.frontend_url').'/ticket/'.$registration->qr_token;
+        return config('whatsapp.frontend_url') . '/ticket/' . $registration->qr_token;
     }
 
     public function message(Registration $registration): string

@@ -1,8 +1,8 @@
 <?php
 
 namespace App\Console\Commands;
-use App\Models\Registration;
 
+use App\Models\Registration;
 use App\Services\WelcomeMessageSender;
 use App\Services\WhatsAppService;
 use Illuminate\Console\Command;
@@ -22,16 +22,18 @@ class WhatsAppTest extends Command
 
     public function handle(WhatsAppService $whatsapp): int
     {
-        $driver = config('whatsapp.driver');
-        $this->line("Driver: {$driver}");
+        // Login code and thank-you message may each use their own panel
+        $kind = $this->option('otp') ? 'otp' : 'welcome';
+        $driver = $whatsapp->driverFor($kind);
+        $this->line('Driver for the ' . ($kind === 'otp' ? 'login code' : 'thank-you message') . ": {$driver}");
 
-        if (! $whatsapp->isEnabled()) {
+        if (! $whatsapp->isEnabled($kind)) {
             $this->error('WhatsApp is off. Set WHATSAPP_DRIVER=log, http, meta or mart2meta in .env, then run php artisan config:clear');
 
             return self::FAILURE;
         }
 
-        $message = $this->option('message') ?: 'Test message from '.config('app.name').'. WhatsApp is working.';
+        $message = $this->option('message') ?: 'Test message from ' . config('app.name') . '. WhatsApp is working.';
 
         try {
             if ($driver === 'mart2meta') {
@@ -66,7 +68,7 @@ class WhatsAppTest extends Command
                         'date' => 'Sunday, 7 February 2027, 10:00 AM',
                         'venue' => 'To be announced, Ahmedabad',
                         'map_link' => 'To be announced',
-                        'pass_link' => rtrim(config('whatsapp.frontend_url'), '/').'/ticket/test',
+                        'pass_link' => rtrim(config('whatsapp.frontend_url'), '/') . '/ticket/test',
                     ]));
                     $this->line("Template: {$template} ({$language})");
                     $this->line("Parameters: {$parameters}");
@@ -83,16 +85,27 @@ class WhatsAppTest extends Command
                     ]);
                 }
 
-                $this->line('Mart2Meta answer: '.json_encode($answer));
+                $this->line('Mart2Meta answer: ' . json_encode($answer));
             } elseif ($driver === 'meta') {
-                // Meta only delivers approved templates to new numbers.
-                // hello_world is ready in every new WhatsApp Business account.
-                $whatsapp->sendMetaTemplate($this->argument('mobile'), 'hello_world', [], 'en_US');
+                // Meta format (Meta Cloud API, Pinbot and similar panels): approved templates only
+                if ($this->option('otp')) {
+                    [$template, $language] = $whatsapp->metaTemplate('otp_template', 'WHATSAPP_META_OTP_TEMPLATE');
+                    $this->line("Template: {$template} ({$language}), code 123456");
+                    $whatsapp->sendLoginCode($this->argument('mobile'), '123456', 'Your login code is 123456');
+                } else {
+                    [$template, $language] = $whatsapp->metaTemplate('welcome_template', 'WHATSAPP_META_WELCOME_TEMPLATE');
+                    $latest = $this->option('sample') ? null : Registration::query()->latest('id')->first();
+                    $values = $latest ? app(WelcomeMessageSender::class)->templateValues($latest) : ['Test User', 'TRI-0001', 'Test User', now()->format('j F Y')];
+
+                    $this->line("Template: {$template} ({$language})");
+                    $this->line('Values: ' . implode(' | ', array_map('strval', $values)));
+                    $whatsapp->sendWelcome($this->argument('mobile'), $values, $message);
+                }
             } else {
                 $whatsapp->send($this->argument('mobile'), $message);
             }
         } catch (Throwable $e) {
-            $this->error('Not sent: '.$e->getMessage());
+            $this->error('Not sent: ' . $e->getMessage());
             $this->line('The panel answer is in storage/logs/laravel.log');
 
             return self::FAILURE;
@@ -100,7 +113,7 @@ class WhatsAppTest extends Command
 
         $this->info($driver === 'log'
             ? 'Test mode: nothing was sent. The message is written in storage/logs/laravel.log'
-            : 'Sent to '.$whatsapp->formatPhone($this->argument('mobile')).'. Check WhatsApp on that phone.');
+            : 'Sent to ' . $whatsapp->formatPhone($this->argument('mobile')) . '. Check WhatsApp on that phone.');
 
         return self::SUCCESS;
     }
