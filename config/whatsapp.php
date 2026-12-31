@@ -8,7 +8,7 @@
 |
 |   WHATSAPP_DRIVER=http
 |   WHATSAPP_API_URL=https://your-panel.com/api/send
-|   WHATSAPP_METHOD=POST    
+|   WHATSAPP_METHOD=POST
 |   WHATSAPP_BODY=json
 |   WHATSAPP_PARAMS='{"number":"{phone}","type":"text","message":"{message}","instance_id":"ABC123","access_token":"XYZ789"}'
 |
@@ -81,6 +81,10 @@ return [
         'otp_template' => env('WHATSAPP_M2M_OTP_TEMPLATE'),
         // Utility template, its values are set by WHATSAPP_WELCOME_FIELDS below
         'welcome_template' => env('WHATSAPP_M2M_WELCOME_TEMPLATE'),
+        // How the thank-you message is sent:
+        //   template = "send-template" with all values in one "parameters" text (default)
+        //   message  = "send-template-message" with field_1, field_2... (the way login codes are sent)
+        'welcome_endpoint' => env('WHATSAPP_M2M_WELCOME_ENDPOINT', 'template'),
         'language' => env('WHATSAPP_M2M_LANGUAGE', 'en'),
     ],
 

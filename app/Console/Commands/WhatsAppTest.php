@@ -59,30 +59,11 @@ class WhatsAppTest extends Command
                         $this->line("Values from registration {$latest->registration_no} ({$latest->event?->name})");
                     }
 
-                    $parameters = $whatsapp->mart2metaParameters($latest ? app(WelcomeMessageSender::class)->templateValues($latest) : WelcomeMessageSender::pick([
-                        'name' => 'Rahul Shah',
-                        'event' => 'TRIDENT Expo & Conclave 2.0',
-                        'registration_no' => 'TRI-0001',
-                        'registered_on' => now()->timezone(config('whatsapp.timezone', 'Asia/Kolkata'))->format('j F Y'),
-                        'event_date' => 'Sunday, 7 February 2027',
-                        'date' => 'Sunday, 7 February 2027, 10:00 AM',
-                        'venue' => 'To be announced, Ahmedabad',
-                        'map_link' => 'To be announced',
-                        'pass_link' => rtrim(config('whatsapp.frontend_url'), '/') . '/ticket/test',
-                    ]));
-                    $this->line("Template: {$template} ({$language})");
-                    $this->line("Parameters: {$parameters}");
+                    $values = $latest ? app(WelcomeMessageSender::class)->templateValues($latest) : $this->sampleValues();
+                    $this->line("Template: {$template} ({$language}), endpoint: " . (config('whatsapp.mart2meta.welcome_endpoint') === 'message' ? 'send-template-message' : 'send-template'));
+                    $this->line('Parameters: ' . $whatsapp->mart2metaParameters($values));
 
-                    $answer = $whatsapp->mart2metaRequest('send-template', [
-                        'phone_number' => $phone,
-                        'template_name' => $template,
-                        'template_language' => $language,
-                        'template_media_type' => 'simple',
-                        'parameters' => $parameters,
-                        'dynamic_url_1' => '',
-                        'dynamic_url_2' => '',
-                        'dynamic_url_3' => '',
-                    ]);
+                    $answer = $whatsapp->mart2metaWelcome($phone, $template, $language, $values);
                 }
 
                 $this->line('Mart2Meta answer: ' . json_encode($answer));
@@ -95,7 +76,7 @@ class WhatsAppTest extends Command
                 } else {
                     [$template, $language] = $whatsapp->metaTemplate('welcome_template', 'WHATSAPP_META_WELCOME_TEMPLATE');
                     $latest = $this->option('sample') ? null : Registration::query()->latest('id')->first();
-                    $values = $latest ? app(WelcomeMessageSender::class)->templateValues($latest) : ['Test User', 'TRI-0001', 'Test User', now()->format('j F Y')];
+                    $values = $latest ? app(WelcomeMessageSender::class)->templateValues($latest) : $this->sampleValues();
 
                     $this->line("Template: {$template} ({$language})");
                     $this->line('Values: ' . implode(' | ', array_map('strval', $values)));
@@ -116,5 +97,23 @@ class WhatsAppTest extends Command
             : 'Sent to ' . $whatsapp->formatPhone($this->argument('mobile')) . '. Check WhatsApp on that phone.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Made-up values for the fields listed in WHATSAPP_WELCOME_FIELDS.
+     */
+    private function sampleValues(): array
+    {
+        return WelcomeMessageSender::pick([
+            'name' => 'Rahul Shah',
+            'event' => 'TRIDENT Expo & Conclave 2.0',
+            'registration_no' => 'TRI-0001',
+            'registered_on' => now()->timezone(config('whatsapp.timezone', 'Asia/Kolkata'))->format('j F Y'),
+            'event_date' => 'Sunday, 7 February 2027',
+            'date' => 'Sunday, 7 February 2027, 10:00 AM',
+            'venue' => 'To be announced, Ahmedabad',
+            'map_link' => 'To be announced',
+            'pass_link' => rtrim(config('whatsapp.frontend_url'), '/') . '/ticket/test',
+        ]);
     }
 }

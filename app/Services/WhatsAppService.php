@@ -105,16 +105,7 @@ class WhatsAppService
         if ($driver === 'mart2meta') {
             [$template, $language] = $this->mart2metaTemplate('welcome_template', 'WHATSAPP_M2M_WELCOME_TEMPLATE');
 
-            $this->mart2metaRequest('send-template', [
-                'phone_number' => $this->formatPhone($mobile),
-                'template_name' => $template,
-                'template_language' => $language,
-                'template_media_type' => 'simple',
-                'parameters' => $this->mart2metaParameters($values),
-                'dynamic_url_1' => '',
-                'dynamic_url_2' => '',
-                'dynamic_url_3' => '',
-            ]);
+            $this->mart2metaWelcome($this->formatPhone($mobile), $template, $language, $values);
 
             return;
         }
@@ -192,6 +183,42 @@ class WhatsAppService
         ];
 
         $this->metaRequest($payload, $phone);
+    }
+
+    /**
+     * Sends the thank-you template through Mart2Meta.
+     * WHATSAPP_M2M_WELCOME_ENDPOINT=message uses the same endpoint as login codes
+     * (field_1, field_2...), which works for templates the other endpoint reports as
+     * "Invalid Template Id".
+     *
+     * @return array The panel's answer
+     * @throws WhatsAppException
+     */
+    public function mart2metaWelcome(string $phone, string $template, string $language, array $values): array
+    {
+        if (config('whatsapp.mart2meta.welcome_endpoint') === 'message') {
+            $fields = [];
+            foreach (array_values($values) as $index => $value) {
+                $fields['field_' . ($index + 1)] = trim(preg_replace('/\s+/', ' ', (string) $value)) ?: '-';
+            }
+
+            return $this->mart2metaRequest('send-template-message', [
+                'phone_number' => $phone,
+                'template_name' => $template,
+                'template_language' => $language,
+            ] + $fields);
+        }
+
+        return $this->mart2metaRequest('send-template', [
+            'phone_number' => $phone,
+            'template_name' => $template,
+            'template_language' => $language,
+            'template_media_type' => 'simple',
+            'parameters' => $this->mart2metaParameters($values),
+            'dynamic_url_1' => '',
+            'dynamic_url_2' => '',
+            'dynamic_url_3' => '',
+        ]);
     }
 
     /**
@@ -322,8 +349,8 @@ class WhatsAppService
 
     private function metaRequest(array $payload, string $phone): void
     {
-        $token = config('whatsapp.meta.token');
-        $phoneNumberId = config('whatsapp.meta.phone_number_id');
+        $token = trim((string) config('whatsapp.meta.token'));
+        $phoneNumberId = trim((string) config('whatsapp.meta.phone_number_id'));
 
         $urlTemplate = (string) config('whatsapp.meta.url');
 
@@ -351,14 +378,39 @@ class WhatsAppService
             throw new WhatsAppException('Could not reach WhatsApp: ' . $e->getMessage(), 0, $e);
         }
 
-        if ($response->failed()) {
+        // Panels such as Pinbot can answer 200 with an error inside, and send their own errors as
+        // {"code": 403, "status": "failed", "message": "..."} instead of Meta's {"error": {...}}
+        $json = $response->json();
+        $json = is_array($json) ? $json : [];
+        $status = $json['status'] ?? null;
+        $saysFailed = ! empty($json['error'])
+            || $status === false
+            || (is_string($status) && in_array(strtolower($status), ['failed', 'error'], true));
+
+        if ($response->failed() || $saysFailed) {
             $this->logFailure($phone, $response);
 
-            $error = $response->json('error.error_data.details')
-                ?: $response->json('error.message')
+            $error = data_get($json, 'error.error_data.details')
+                ?: data_get($json, 'error.message')
+                ?: ($json['message'] ?? null)
+                ?: ($json['error'] ?? null)
                 ?: 'HTTP ' . $response->status();
+            $error = is_string($error) ? $error : json_encode($error);
+
+            if (stripos($error, 'IP address is not allowed') !== false) {
+                $error .= '. Add the public IP of this server to the allowed IPs in the WhatsApp panel.';
+            }
 
             throw new WhatsAppException('WhatsApp did not accept the message: ' . $error);
+        }
+
+        // An accepted message has an id. Without one the answer is kept in the log for checking.
+        if (! data_get($json, 'messages.0.id')) {
+            Log::warning('WhatsApp panel accepted the request but gave no message id', [
+                'phone' => $phone,
+                'status' => $response->status(),
+                'body' => mb_substr($response->body(), 0, 800),
+            ]);
         }
     }
 
