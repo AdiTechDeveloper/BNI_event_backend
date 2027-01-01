@@ -68,6 +68,10 @@ return [
         'otp_button' => filter_var(env('WHATSAPP_META_OTP_BUTTON', true), FILTER_VALIDATE_BOOL),
         // Utility template, its values are set by WHATSAPP_WELCOME_FIELDS below
         'welcome_template' => env('WHATSAPP_META_WELCOME_TEMPLATE', 'registration_thank_you'),
+        // Thank-you template with an IMAGE header: the attendee's QR code goes in the header.
+        // Same body values (WHATSAPP_WELCOME_FIELDS). Used instead of welcome_template as soon as
+        // it is filled; empty = the message goes without the QR image.
+        'welcome_qr_template' => env('WHATSAPP_META_WELCOME_QR_TEMPLATE'),
         'language' => env('WHATSAPP_META_LANGUAGE', 'en'),
     ],
 

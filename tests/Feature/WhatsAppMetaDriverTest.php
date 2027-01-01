@@ -27,6 +27,7 @@ class WhatsAppMetaDriverTest extends TestCase
             'whatsapp.meta.otp_template' => 'my_otp:en',
             'whatsapp.meta.otp_button' => true,
             'whatsapp.meta.welcome_template' => 'my_welcome:en_US',
+            'whatsapp.meta.welcome_qr_template' => null,
         ]);
     }
 
@@ -42,6 +43,42 @@ class WhatsAppMetaDriverTest extends TestCase
             && $request['template']['name'] === 'my_welcome'
             && $request['template']['language']['code'] === 'en_US'
             && array_column($request['template']['components'][0]['parameters'], 'text') === ['Rahul', 'TRI-0001']);
+    }
+
+    public function test_no_image_is_sent_until_the_qr_template_is_set(): void
+    {
+        Http::fake(['*' => Http::response(['messages' => [['id' => 'wamid.1']]])]);
+
+        app(WhatsAppService::class)->sendWelcome('9876543210', ['Rahul'], 'text', 'https://api.test/qr');
+
+        Http::assertSent(fn ($request) => $request['template']['name'] === 'my_welcome'
+            && array_column($request['template']['components'], 'type') === ['body']);
+    }
+
+    public function test_qr_image_is_sent_in_the_header(): void
+    {
+        config(['whatsapp.meta.welcome_qr_template' => 'my_welcome_qr:en']);
+        Http::fake(['*' => Http::response(['messages' => [['id' => 'wamid.1']]])]);
+
+        app(WhatsAppService::class)->sendWelcome('9876543210', ['Rahul', 'TRI-0001'], 'text', 'https://api.test/qr');
+
+        Http::assertSent(fn ($request) => $request['template']['name'] === 'my_welcome_qr'
+            && $request['template']['components'][0] === [
+                'type' => 'header',
+                'parameters' => [['type' => 'image', 'image' => ['link' => 'https://api.test/qr']]],
+            ]
+            && array_column($request['template']['components'][1]['parameters'], 'text') === ['Rahul', 'TRI-0001']);
+    }
+
+    public function test_a_local_qr_link_is_explained(): void
+    {
+        config(['whatsapp.meta.welcome_qr_template' => 'my_welcome_qr:en']);
+        Http::fake();
+
+        $this->expectException(WhatsAppException::class);
+        $this->expectExceptionMessage('APP_URL must be the live address');
+
+        app(WhatsAppService::class)->sendWelcome('9876543210', ['Rahul'], 'text', 'http://127.0.0.1:8000/qr');
     }
 
     public function test_login_code_is_sent_in_the_body_and_the_button(): void

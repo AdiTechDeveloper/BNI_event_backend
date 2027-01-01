@@ -50,13 +50,14 @@ class WelcomeMessageSender
             $this->whatsapp->sendWelcome(
                 $registration->mobile,
                 $this->templateValues($registration),
-                $this->message($registration)
+                $this->message($registration),
+                $this->qrImageUrl($registration)
             );
 
             $registration->forceFill([
                 'whatsapp_welcome_sent_at' => now(),
                 'whatsapp_welcome_error' => null,
-            ])->saveQuietly();
+            ] + ($this->whatsapp->sendsWelcomeQr() ? ['qr_sent_at' => now()] : []))->saveQuietly();
         } catch (Throwable $e) {
             Log::warning('WhatsApp thank-you message failed', [
                 'registration_id' => $registration->id,
@@ -149,6 +150,14 @@ class WelcomeMessageSender
     private function passLink(Registration $registration): string
     {
         return config('whatsapp.frontend_url') . '/ticket/' . $registration->qr_token;
+    }
+
+    /**
+     * Public link of the QR image, WhatsApp downloads it from here.
+     */
+    public function qrImageUrl(Registration $registration): string
+    {
+        return url('/api/registration/' . $registration->qr_token . '/qr');
     }
 
     public function message(Registration $registration): string

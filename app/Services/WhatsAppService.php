@@ -100,10 +100,11 @@ class WhatsAppService
     /**
      * The thank-you message after registration.
      * $values: name, event, registration ID, date, venue, pass link (in this order).
+     * $qrImageUrl: public link of the QR image, used when sendsWelcomeQr() is true.
      *
      * @throws WhatsAppException
      */
-    public function sendWelcome(string $mobile, array $values, string $text): void
+    public function sendWelcome(string $mobile, array $values, string $text, ?string $qrImageUrl = null): void
     {
         $driver = $this->driverFor('welcome');
 
@@ -122,16 +123,59 @@ class WhatsAppService
                 'text' => trim(preg_replace('/\s+/', ' ', (string) $value)) ?: '-',
             ], array_values($values));
 
-            [$template, $language] = $this->metaTemplate('welcome_template', 'WHATSAPP_META_WELCOME_TEMPLATE');
+            $components = [['type' => 'body', 'parameters' => $parameters]];
 
-            $this->sendMetaTemplate($mobile, $template, [
-                ['type' => 'body', 'parameters' => $parameters],
-            ], $language);
+            if ($this->sendsWelcomeQr()) {
+                $this->checkImageUrl($qrImageUrl);
+
+                array_unshift($components, [
+                    'type' => 'header',
+                    'parameters' => [['type' => 'image', 'image' => ['link' => $qrImageUrl]]],
+                ]);
+            }
+
+            [$template, $language] = $this->metaWelcomeTemplate();
+
+            $this->sendMetaTemplate($mobile, $template, $components, $language);
 
             return;
         }
 
         $this->send($mobile, $text, $driver);
+    }
+
+    /**
+     * True when the thank-you message carries the QR image (WHATSAPP_META_WELCOME_QR_TEMPLATE is filled).
+     */
+    public function sendsWelcomeQr(): bool
+    {
+        return $this->driverFor('welcome') === 'meta'
+            && trim((string) config('whatsapp.meta.welcome_qr_template')) !== '';
+    }
+
+    /**
+     * Name and language of the thank-you template in use, with or without the QR image.
+     *
+     * @return array{0: string, 1: string}
+     */
+    public function metaWelcomeTemplate(): array
+    {
+        return $this->sendsWelcomeQr()
+            ? $this->metaTemplate('welcome_qr_template', 'WHATSAPP_META_WELCOME_QR_TEMPLATE')
+            : $this->metaTemplate('welcome_template', 'WHATSAPP_META_WELCOME_TEMPLATE');
+    }
+
+    /**
+     * WhatsApp downloads the image itself. With a local address the panel accepts the message
+     * but it never arrives, so this is reported here instead.
+     */
+    private function checkImageUrl(?string $url): void
+    {
+        $host = (string) parse_url((string) $url, PHP_URL_HOST);
+
+        if ($host === '' || $host === 'localhost' || str_starts_with($host, '127.')) {
+            throw new WhatsAppException('WhatsApp cannot open the QR image link (' . ($url ?: 'empty') . '). APP_URL must be the live address of this server.');
+        }
     }
 
     /**

@@ -74,13 +74,16 @@ class WhatsAppTest extends Command
                     $this->line("Template: {$template} ({$language}), code 123456");
                     $whatsapp->sendLoginCode($this->argument('mobile'), '123456', 'Your login code is 123456');
                 } else {
-                    [$template, $language] = $whatsapp->metaTemplate('welcome_template', 'WHATSAPP_META_WELCOME_TEMPLATE');
-                    $latest = $this->option('sample') ? null : Registration::query()->latest('id')->first();
-                    $values = $latest ? app(WelcomeMessageSender::class)->templateValues($latest) : $this->sampleValues();
+                    [$template, $language] = $whatsapp->metaWelcomeTemplate();
+                    $latest = Registration::with('event')->latest('id')->first();
+                    // The QR image always comes from a real registration, also with --sample
+                    $qrImageUrl = $latest ? app(WelcomeMessageSender::class)->qrImageUrl($latest) : null;
+                    $values = $latest && ! $this->option('sample') ? app(WelcomeMessageSender::class)->templateValues($latest) : $this->sampleValues();
 
                     $this->line("Template: {$template} ({$language})");
                     $this->line('Values: ' . implode(' | ', array_map('strval', $values)));
-                    $whatsapp->sendWelcome($this->argument('mobile'), $values, $message);
+                    $this->line('QR image: ' . ($whatsapp->sendsWelcomeQr() ? $qrImageUrl : 'not sent (WHATSAPP_META_WELCOME_QR_TEMPLATE is empty)'));
+                    $whatsapp->sendWelcome($this->argument('mobile'), $values, $message, $qrImageUrl);
                 }
             } else {
                 $whatsapp->send($this->argument('mobile'), $message);
