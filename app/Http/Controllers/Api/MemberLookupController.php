@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Event;
+use App\Models\Registration;
 use App\Support\MemberCheck;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,6 +36,20 @@ class MemberLookupController extends Controller
 
         if (! MemberCheck::publicSettings($event)) {
             return response()->json(['found' => false]);
+        }
+
+        // Already registered with this number: say so now, instead of after the whole form
+        $alreadyRegistered = Registration::query()
+            ->where('event_id', $event->id)
+            ->where(fn ($q) => $q->where('mobile', $mobile)->orWhere('mobile', '91' . $mobile)->orWhere('mobile', '+91' . $mobile))
+            ->exists();
+
+        if ($alreadyRegistered) {
+            return response()->json([
+                'found' => true,
+                'already_registered' => true,
+                'message' => 'You have already registered with this mobile number. Open your pass to see your QR code.',
+            ]);
         }
 
         $member = MemberCheck::findMember($event, $mobile);
