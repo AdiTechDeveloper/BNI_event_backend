@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\EventFormField;
 use App\Models\Registration;
 use App\Services\RegistrationFormService;
+use App\Services\ConfirmationEmailSender;
 use App\Services\WelcomeMessageSender;
 use App\Support\MemberCheck;
 use Illuminate\Database\QueryException;
@@ -162,17 +163,24 @@ class EventRegistrationController extends Controller
 
         // WhatsApp thank-you message. It is sent after the response,
         // so the attendee does not wait for the WhatsApp panel.
-        if ($event->whatsapp_welcome_enabled) {
-            $registrationId = $registration->id;
+        // WhatsApp thank-you and confirmation email go out after the answer is sent,
+        // so the person does not wait for them. Neither can undo the registration.
+        $registrationId = $registration->id;
+        $sendWhatsApp = (bool) $event->whatsapp_welcome_enabled;
 
-            app()->terminating(function () use ($registrationId) {
-                $saved = Registration::with('event')->find($registrationId);
+        app()->terminating(function () use ($registrationId, $sendWhatsApp) {
+            $saved = Registration::with('event')->find($registrationId);
 
-                if ($saved) {
-                    app(WelcomeMessageSender::class)->send($saved);
-                }
-            });
-        }
+            if (! $saved) {
+                return;
+            }
+
+            if ($sendWhatsApp) {
+                app(WelcomeMessageSender::class)->send($saved);
+            }
+
+            app(ConfirmationEmailSender::class)->send($saved);
+        });
 
         $registration->load('event:id,name,slug');
 
